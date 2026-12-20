@@ -1,18 +1,16 @@
 package si.dejanrankic.pdf
 
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import android.os.Bundle
-import android.view.Gravity
+import android.view.View
+import android.provider.OpenableColumns
+import androidx.core.view.WindowCompat
 import android.widget.Button
-import android.widget.LinearLayout
+
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import com.github.barteksc.pdfviewer.PDFView
-import java.io.ByteArrayOutputStream
 
 class MainActivity : ComponentActivity() {
     private lateinit var viewer: PDFView
@@ -26,37 +24,47 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            fitsSystemWindows = true
-            setBackgroundColor(Color.rgb(21, 43, 61))
+        setContentView(R.layout.reader)
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = true
+            isAppearanceLightNavigationBars = true
         }
-        val controls = LinearLayout(this).apply { gravity = Gravity.CENTER }
-        controls.addView(Button(this).apply {
-            text = "Odpri PDF"
-            setOnClickListener { picker.launch(arrayOf("application/pdf")) }
-        })
-        controls.addView(Button(this).apply {
-            text = "Primer"
-            setOnClickListener { display(null) }
-        })
-        root.addView(controls)
-        viewer = PDFView(this, null)
-        root.addView(viewer, LinearLayout.LayoutParams(-1, 0, 1f))
-        status = TextView(this).apply {
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            setPadding(16, 24, 16, 24)
+        viewer = findViewById(R.id.viewer)
+        status = findViewById(R.id.status)
+        findViewById<Button>(R.id.openFile).setOnClickListener {
+            picker.launch(arrayOf("application/pdf"))
         }
-        root.addView(status)
-        setContentView(root)
+        findViewById<Button>(R.id.example).setOnClickListener { display(null) }
+        findViewById<Button>(R.id.previous).setOnClickListener { viewer.jumpTo(page - 1, true) }
+        findViewById<Button>(R.id.next).setOnClickListener { viewer.jumpTo(page + 1, true) }
+        findViewById<Button>(R.id.plus).setOnClickListener { viewer.zoomWithAnimation((viewer.zoom * 1.5f).coerceAtMost(3f)) }
+        findViewById<Button>(R.id.minus).setOnClickListener { viewer.zoomWithAnimation((viewer.zoom / 1.5f).coerceAtLeast(1f)) }
         display(savedInstanceState?.getString("uri")?.let(Uri::parse), savedInstanceState?.getInt("page") ?: 0)
     }
 
     private fun display(uri: Uri?, start: Int = 0) {
         document = uri
         page = start
-        status.text = "Nalaganje …"
+        val message = findViewById<TextView>(R.id.message)
+        fun controls(count: Int) {
+            status.text = if (count > 0) "${page + 1} / $count" else "—"
+            for ((id, enabled) in listOf(R.id.previous to (count > 0 && page > 0),
+                R.id.next to (page + 1 < count), R.id.minus to (count > 0), R.id.plus to (count > 0))) {
+                findViewById<Button>(id).apply {
+                    isEnabled = enabled
+                    alpha = if (enabled) 1f else 0.3f
+                }
+            }
+        }
+        controls(0)
+        message.visibility = View.VISIBLE
+        message.text = "Nalaganje …"
+        findViewById<TextView>(R.id.titleFile).text = if (uri == null) "Slovenske Alpe.pdf" else {
+            runCatching {
+                contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { if (it.moveToFirst()) it.getString(0) else null }
+            }.getOrNull() ?: "Dokument PDF"
+        }
         viewer.recycle()
         val source = if (uri == null) viewer.fromBytes(example()) else viewer.fromUri(uri)
         source.defaultPage(start)
@@ -65,10 +73,15 @@ class MainActivity : ComponentActivity() {
             .enableDoubletap(true)
             .onPageChange { index, count ->
                 page = index
-                status.text = "Stran ${index + 1} / $count"
+                message.visibility = View.GONE
+                controls(count)
             }
-            .onError { status.text = "PDF-ja ni mogoče odpreti. Izberite drugo datoteko." }
-            .onPageError { index, _ -> status.text = "Napaka na strani ${index + 1}." }
+            .onError {
+                controls(0)
+                message.visibility = View.VISIBLE
+                message.text = "PDF-ja ni mogoče odpreti.\nIzberite drugo datoteko ali primer."
+            }
+            .onPageError { index, _ -> android.widget.Toast.makeText(this, "Napaka na strani ${index + 1}.", android.widget.Toast.LENGTH_LONG).show() }
             .load()
     }
 
@@ -78,33 +91,4 @@ class MainActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
     }
 
-    private fun example(): ByteArray {
-        val pdf = PdfDocument()
-        try {
-            val tips = listOf(
-                "Listanje" to "Povlecite navzgor za naslednjo stran.",
-                "Povečava" to "Dvakrat se dotaknite besedila ali razmaknite prsta.",
-                "Vaš dokument" to "Z gumbom Odpri PDF izberite datoteko iz naprave."
-            )
-            tips.forEachIndexed { index, (title, tip) ->
-                val sheet = pdf.startPage(PdfDocument.PageInfo.Builder(480, 540, index + 1).create())
-                val ink = Paint(Paint.ANTI_ALIAS_FLAG)
-                with(sheet.canvas) {
-                    ink.color = Color.rgb(0, 119, 111)
-                    drawRect(36f, 44f, 100f, 50f, ink)
-                    ink.textSize = 14f
-                    drawText("ANDROID PDF VIEWER     /     0${index + 1}", 36f, 86f, ink)
-                    ink.color = Color.rgb(21, 43, 61)
-                    ink.textSize = 36f
-                    drawText(title, 36f, 198f, ink)
-                    ink.textSize = 16f
-                    drawText(tip, 36f, 240f, ink)
-                }
-                pdf.finishPage(sheet)
-            }
-            return ByteArrayOutputStream().also { pdf.writeTo(it) }.toByteArray()
-        } finally {
-            pdf.close()
-        }
-    }
 }
