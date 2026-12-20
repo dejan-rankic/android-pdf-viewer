@@ -113,12 +113,3 @@ Na emulatorju sem dodal osem vzorčnih potovanj. Sedem jih je na prvi strani, os
 
 <img src="docs/beenthere.png" width="280" alt="Dnevnik BeenThere z Mariborom na prvem mestu in Ljubljano na drugi strani">
 
-## Predstavitev do pet minut
-
-| Čas | Kaj pokažem |
-| --- | --- |
-| 0:00–0:40 | Zakaj sem izbral knjižnico, katero različico uporabljam in kaj pomeni starost izdaje. |
-| 0:40–2:00 | Vodnik, listanje, povečavo, zasuk in odpiranje lastne datoteke. |
-| 2:00–2:40 | Neveljaven PDF, obvestilo o napaki in vrnitev na primer. |
-| 2:40–3:35 | Izbiro med `fromUri` in `fromBytes`, povratne klice in porabo pomnilnika. |
-| 3:35–4:50 | BeenThere, spremembo razvrščanja in prikaz osmih potovanj na dveh straneh. |
